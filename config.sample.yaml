@@ -18,6 +18,26 @@ http:
 #   daily: 1000
 #   monthly: 10000
 
+# Optional: local llama.cpp cluster with /slots based load balancing.
+# When enabled, /v1/models lists the models discovered from these endpoints and
+# /v1/chat/completions is passed through to the selected endpoint.
+# local_cluster:
+#   endpoints:
+#     - id: e0
+#       base_url: http://127.0.0.1:8000
+#     - id: e1
+#       base_url: http://127.0.0.1:8001
+#     - id: e2
+#       base_url: http://127.0.0.1:8002
+#     - id: e3
+#       base_url: http://127.0.0.1:8003
+#   slots_path: /slots
+#   timeout_ms: 100
+#   retry_after_seconds: 10
+#   max_stale_ms: 1000
+#   # Maximum chat request body size in bytes (default 64 MiB).
+#   max_request_bytes: 67108864
+
 # providers:
 #   openai: 
 #     api_key: "{{ LANGDB_OPENAI_API_KEY }}"

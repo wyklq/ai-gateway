@@ -23,6 +23,7 @@ use langdb_core::handler::image::create_image;
 use langdb_core::handler::middleware::rate_limit::{RateLimitMiddleware, RateLimiting};
 use langdb_core::handler::models::list_gateway_models;
 use langdb_core::handler::{AvailableModels, CallbackHandlerFn, LimitCheckWrapper};
+use langdb_core::local_cluster::{local_chat_completions, local_list_models, LocalCluster};
 use langdb_core::models::ModelMetadata;
 use langdb_core::telemetry::database::DatabaseSpanWritter;
 use langdb_core::telemetry::DummyTraceTenantResolver;
@@ -119,7 +120,12 @@ impl ApiServer {
             CallbackHandlerFn(None)
         };
 
+        let local_cluster = match &self.config.local_cluster {
+            Some(config) => Some(Arc::new(LocalCluster::new(config.clone()).await)),
+            None => None,
+        };
         let server = HttpServer::new(move || {
+            let local_cluster = local_cluster.clone();
             let limit_checker = if let Some(storage) = storage.clone() {
                 match &server_config.config.cost_control {
                     Some(cc) => {
@@ -147,6 +153,7 @@ impl ApiServer {
                 limit_checker.clone(),
                 server_config.config.rate_limit.clone(),
                 providers_config,
+                local_cluster,
             )
         })
         .bind((self.config.http.host.as_str(), self.config.http.port))?
@@ -191,6 +198,7 @@ impl ApiServer {
         limit_checker: Option<LimitCheckWrapper>,
         rate_limit: Option<RateLimiting>,
         providers: Option<ProvidersConfig>,
+        local_cluster: Option<Arc<LocalCluster>>,
     ) -> App<
         impl ServiceFactory<
             ServiceRequest,
@@ -202,13 +210,19 @@ impl ApiServer {
     > {
         let app = App::new();
 
-        let mut service = Self::attach_gateway_routes(web::scope("/v1"));
+        let mut service = Self::attach_gateway_routes(web::scope("/v1"), local_cluster.is_some());
         if let Some(in_memory_storage) = in_memory_storage {
             service = service.app_data(in_memory_storage);
         }
 
         if let Some(providers) = &providers {
             service = service.app_data(providers.clone());
+        }
+
+        if let Some(local_cluster) = local_cluster {
+            service = service
+                .app_data(web::PayloadConfig::new(local_cluster.max_request_bytes()))
+                .app_data(Data::new(local_cluster));
         }
 
         let guardrails_service = Box::new(GuardrailsService::new(guards.unwrap_or_default()))
@@ -239,10 +253,18 @@ impl ApiServer {
         }
     }
 
-    fn attach_gateway_routes(scope: ActixScope) -> ActixScope {
+    fn attach_gateway_routes(scope: ActixScope, local_cluster: bool) -> ActixScope {
+        let scope = if local_cluster {
+            scope
+                .route("/chat/completions", web::post().to(local_chat_completions))
+                .route("/models", web::get().to(local_list_models))
+        } else {
+            scope
+                .route("/chat/completions", web::post().to(create_chat_completion))
+                .route("/models", web::get().to(list_gateway_models))
+        };
+
         scope
-            .route("/chat/completions", web::post().to(create_chat_completion))
-            .route("/models", web::get().to(list_gateway_models))
             .route("/embeddings", web::post().to(embeddings_handler))
             .route("/images/generations", web::post().to(create_image))
     }

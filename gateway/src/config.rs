@@ -2,6 +2,7 @@ use crate::cli;
 use crate::session::Credentials;
 use langdb_core::executor::ProvidersConfig;
 use langdb_core::handler::middleware::rate_limit::RateLimiting;
+use langdb_core::local_cluster::LocalClusterConfig;
 use langdb_core::types::credentials::ApiKeyCredentials;
 use langdb_core::types::guardrails::Guard;
 use minijinja::Environment;
@@ -45,6 +46,8 @@ pub struct Config {
     pub providers: Option<ProvidersConfig>,
     #[serde(default)]
     pub guards: Option<HashMap<String, Guard>>,
+    #[serde(default)]
+    pub local_cluster: Option<LocalClusterConfig>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
