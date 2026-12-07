@@ -1,4 +1,11 @@
 
+[net]
+git-fetch-with-cli = true
+
+[http]
+timeout = 120
+low-speed-limit = 1000
+
 [source.crates-io]
 replace-with = 'rsproxy-sparse'
 
